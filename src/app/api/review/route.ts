@@ -1,17 +1,27 @@
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/option";
 import { reviewInputSchema } from "@/schemas/reviewSchema";
 import { generateReview } from "@/lib/gemini";
 import dbConnect from "@/lib/db";
-import ReviewModel from "@/models/Reviews"; // 1. Model import karo (apne file naam ke hisaab se)
+import ReviewModel from "@/models/Reviews";
 
 export async function POST(req: Request) {
   try {
-    await dbConnect(); // 2. 'await' lagao
+    await dbConnect();
 
-    // 1. Frontend se bheja gaya JSON data padhna
+    // 1. Check karo user logged in hai ya nahi
+    const session = await getServerSession(authOptions);
+    if (!session || !session.user?._id) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized. Please login first." },
+        { status: 401 }
+      );
+    }
+    
+console.log("SESSION IN REVIEW API:", session);
     const body = await req.json();
 
-    // 2. Zod se input validate karna (Security Guard)
     const parsed = reviewInputSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -23,31 +33,24 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Validated data nikalna
     const { type, content, language } = parsed.data;
-
-    // 4. Gemini AI ko call karke structured JSON review lana
     const review = await generateReview(type, content, language);
 
-    // 5. Review ko MongoDB mein save karna (3. Ye block missing tha)
+    // 2. Review ko current user ki _id ke saath save karo
     const savedReview = await ReviewModel.create({
+      userId: session.user._id,
       type,
       language: language || "general",
       content,
       result: review,
     });
 
-    // 6. Frontend ko saved review wapas bhejna (_id aur createdAt ke saath)
     return NextResponse.json(
-      {
-        success: true,
-        data: savedReview,
-      },
+      { success: true, data: savedReview },
       { status: 201 }
     );
   } catch (error) {
     console.error("Review API Error:", error);
-
     return NextResponse.json(
       {
         success: false,

@@ -21,7 +21,7 @@ export const ReviewSchema: Schema<IReview> = new Schema(
     userId: {
       type: Schema.Types.ObjectId,
       ref: "User",
-      required: false, // Abhi auth nahi hai isliye temporary false; Step 4 mein true karenge
+      required: true, 
     },
     type: {
       type: String,
